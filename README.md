@@ -5,7 +5,7 @@ PICO 空间应用：把同一局域网里「头显 ↔ 电脑」之间的文件�
 **拍完即传**：在头显里截的图、录的屏，一落盘就自动上传到你勾选的那台电脑、或那个 NAS / 网盘上，不用再按一次「发送」。勾了哪台就传到哪台的指定目录，两台各自记各自的目录，不勾就是不传。
 
 - 包名：`com.wenzhu.picotransferspatial`
-- 版本：5.4（versionCode 54）
+- 版本：5.5（versionCode 55）
 - 平台：Android Spatial（PICO Spatial SDK 6.3.4）
 - 语言：Kotlin + Jetpack Compose for Spatial
 - 配套电脑端：https://github.com/wenzhu1201/lezhuan-pc
@@ -116,6 +116,12 @@ adb shell am start -n com.wenzhu.picotransferspatial/.platform.LaunchActivity
 - 网络存储的账号密码在设备本地做混淆保存（XOR + Base64），不是强加密
 
 ## 更新记录
+
+### 5.5（versionCode 55）
+
+- **一键上传改成「勾选 + 一个按钮」**：截图 / 录屏 / 相机照片 / 相机录像四项各有一个勾，勾上的才传，没勾的一个都不动；勾选状态存在本地，下次打开还是你勾的那几项
+- 底部仍然只有一个「一键上传」按钮，点一次把勾上的几类一起传完，按拍摄时间从早到晚排
+- 每一行右边照样写着这一类还剩几个没传，点一下行就是勾上 / 取消
 
 ### 5.4（versionCode 54）
 

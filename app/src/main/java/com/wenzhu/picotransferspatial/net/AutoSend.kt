@@ -47,11 +47,13 @@ object AutoSend {
     /** 已确认传过的文件数（只做显示） */
     val sentCount = mutableStateOf(0)
 
-    /** 一键上传：正在传的那一类（null = 没在传） */
-    val bulkCat = mutableStateOf<Cat?>(null)
+    /** 一键上传是否在跑 */
+    val bulkRunning = mutableStateOf(false)
     val bulkDone = mutableStateOf(0)
     val bulkTotal = mutableStateOf(0)
-    /** 每一类里还没传过的文件数（按钮上显示） */
+    /** 一键上传要传哪几类（勾选状态，落盘，默认全勾） */
+    val bulkCats = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+    /** 每一类里还没传过的文件数（行上显示） */
     val unsentByCat = androidx.compose.runtime.mutableStateMapOf<String, Int>()
 
     private class Item(val size: Long, val manual: Boolean, val deadline: Long)
@@ -131,6 +133,7 @@ object AutoSend {
         }
         // 5.3 起队列不再跨启动保留：清掉老版本留下的待传积压，避免一开机就把历史文件翻出来重推
         sp.edit().remove("queue").apply()
+        for (c in Cat.values()) bulkCats[c.name] = sp.getBoolean("cat_" + c.name, true)
         loadDirs()
         loadLedger()
         buildLedger()
@@ -217,17 +220,33 @@ object AutoSend {
     /** 给界面显示用的「今天会是哪个文件夹」 */
     fun today(): String = synchronized(dayFmt) { dayFmt.format(Date()) }
 
+    /** 某一类是否被勾上（一键上传时传它），默认全勾 */
+    fun isBulkOn(c: Cat): Boolean = bulkCats[c.name] ?: true
+
+    /** 勾 / 取消勾某一类，落在本地配置里，下次打开还是这个勾选 */
+    fun setBulkCat(ctx: Context, c: Cat, on: Boolean) {
+        bulkCats[c.name] = on
+        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+            .putBoolean("cat_" + c.name, on).apply()
+        lastResult.value = if (on) "一键上传会带上${c.label}" else "一键上传不带${c.label}"
+    }
+
     /**
-     * 一键上传：把某一类里所有「还没传过」的文件排进队列，按拍摄时间从早到晚传。
-     * 不受「只传当场那一下」和 5 分钟新鲜度限制。
+     * 一键上传：把勾上的那几类里所有「还没传过」的文件一次排进队列，按拍摄时间从早到晚传。
+     * 没勾的类型一个都不动。不受「只传当场那一下」和 5 分钟新鲜度限制。
      */
-    fun uploadAll(ctx: Context, cat: Cat) {
-        if (bulkCat.value != null) {
-            lastResult.value = "正在传${bulkCat.value?.label}，等这批传完再来"
+    fun uploadAll(ctx: Context) {
+        if (bulkRunning.value) {
+            lastResult.value = "正在传，等这批传完再来"
             return
         }
         if (target == null && storage.value == null) {
             lastResult.value = "先勾一台电脑或者一个网络存储，才知道传到哪"
+            return
+        }
+        val cats = Cat.values().filter { isBulkOn(it) }
+        if (cats.isEmpty()) {
+            lastResult.value = "先勾上要传的类型（截图 / 录屏 / 相机照片 / 相机录像）"
             return
         }
         thread(name = "bulk-scan") {
@@ -239,7 +258,7 @@ object AutoSend {
                     if (!f.isFile) continue
                     if (f.extension.lowercase() !in WATCH_EXT) continue
                     if (f.length() <= 0L) continue
-                    if (catOf(f.absolutePath) != cat) continue
+                    if (catOf(f.absolutePath) !in cats) continue
                     if (sent[f.absolutePath] == sigOf(f)) {   // 传过了
                         already++
                         continue
@@ -252,16 +271,15 @@ object AutoSend {
             bulkDone.value = 0
             bulkTotal.value = list.size
             if (list.isEmpty()) {
-                bulkCat.value = null
-                lastResult.value = "${cat.label}：$already 个都传过了，没有要补的"
-                unsentByCat[cat.name] = 0
+                bulkRunning.value = false
+                lastResult.value = "勾上的 ${cats.size} 类都传过了，没有要补的"
                 return@thread
             }
             for (f in list) queue[f.absolutePath] = Item(f.length(), true, Long.MAX_VALUE)
             queueSize.value = queue.size
-            bulkCat.value = cat
-            lastResult.value = "开始传${cat.label} ${list.size} 个（传过的 $already 个跳过）"
-            android.util.Log.i("AutoSend", "bulk cat=${cat.name} queued=${list.size} already=$already")
+            bulkRunning.value = true
+            lastResult.value = "开始传 ${list.size} 个（勾了 ${cats.joinToString("、") { it.label }}，传过的 $already 个跳过）"
+            android.util.Log.i("AutoSend", "bulk cats=${cats.joinToString(",") { it.name }} queued=${list.size} already=$already")
         }
     }
 
@@ -421,10 +439,9 @@ object AutoSend {
             if (st != null) flushQueueStorage(st)
             else if (peer != null) flushQueue(peer)
         }
-        if (bulkCat.value != null && queue.none { it.value.manual }) {
-            val cat = bulkCat.value
-            bulkCat.value = null
-            if (bulkDone.value > 0) lastResult.value = "${cat?.label} 上传完成：${bulkDone.value} 个"
+        if (bulkRunning.value && queue.none { it.value.manual }) {
+            bulkRunning.value = false
+            if (bulkDone.value > 0) lastResult.value = "一键上传完成：${bulkDone.value} 个"
             refreshUnsent()
             refreshRemoteDir()
         }
