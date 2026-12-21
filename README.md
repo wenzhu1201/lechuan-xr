@@ -5,7 +5,7 @@ PICO 空间应用：把同一局域网里「头显 ↔ 电脑」之间的文件�
 **拍完即传**：在头显里截的图、录的屏，一落盘就自动上传到你勾选的那台电脑、或那个 NAS / 网盘上，不用再按一次「发送」。勾了哪台就传到哪台的指定目录，两台各自记各自的目录，不勾就是不传。
 
 - 包名：`com.wenzhu.picotransferspatial`
-- 版本：5.0（versionCode 50）
+- 版本：5.1（versionCode 51）
 - 平台：Android Spatial（PICO Spatial SDK 6.3.4）
 - 语言：Kotlin + Jetpack Compose for Spatial
 - 配套电脑端：https://github.com/wenzhu1201/lezhuan-pc
@@ -117,11 +117,15 @@ adb shell am start -n com.wenzhu.picotransferspatial/.platform.LaunchActivity
 
 ## 更新记录
 
+### 5.1（versionCode 51）
+
+- **初始窗口改成大窗口**：默认 2000×1400 dp（渲染 4000×2800 像素，原来 2160×1280），打开就是宽的，不用每次手动拉窗口右下角
+- **默认档位定为「特大」**：新装或清数据后打开就是大字，省一步
+
 ### 5.0（versionCode 50）
 
 - **界面字号四档可调**：小 / 标准 / 大 / 特大（1.0 / 1.3 / 1.7 / 2.1 倍），标题行右边点一下就变，重启后还记得。字放大是同时放大 dp 和 sp，所以字占的真实像素变多——在头显里更清楚，**截屏和录屏里的字也不再糊**
 - **窗口改为固定尺寸**（`WorldScale.Fixed`）：走近面板是真的变大，不再像以前那样一靠近就被系统缩小、越近越糊
-- 窗口默认尺寸 1080×640 → 1400×900 dp，渲染分辨率 2160×1280 → 2800×1800
 
 ### 4.9（versionCode 49）
 
