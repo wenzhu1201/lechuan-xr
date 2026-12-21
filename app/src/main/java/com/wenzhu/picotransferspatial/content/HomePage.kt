@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.pico.spatial.ui.design.Button
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.design.TextField
+import com.wenzhu.picotransferspatial.UiScale
 import com.wenzhu.picotransferspatial.net.AutoSend
 import com.wenzhu.picotransferspatial.net.Entry
 import com.wenzhu.picotransferspatial.net.FileBrowser
@@ -118,14 +119,19 @@ fun HomePage() {
             .padding(20.dp)
             .verticalScroll(rememberScrollState())
     ) {
-        // 标题
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // 标题 + 界面大小档位
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
                 text = "乐传XR",
                 color = Color.White,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold
             )
+            Spacer(Modifier.weight(1f))
+            UiScaleBar(ctx)
         }
         Spacer(Modifier.height(6.dp))
         Text(
@@ -1645,5 +1651,34 @@ private fun Tag(text: String, onClick: (() -> Unit)? = null) {
             text, color = if (onClick != null) Accent else Sub, fontSize = 12.sp,
             maxLines = 1
         )
+    }
+}
+
+/** 界面大小档位：小 / 标准 / 大 / 特大，点了立即生效并记住 */
+@Composable
+private fun UiScaleBar(ctx: Context) {
+    val cur = UiScale.index()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("界面大小", color = Sub, fontSize = 12.sp)
+        Spacer(Modifier.width(8.dp))
+        UiScale.labels.forEachIndexed { i, label ->
+            if (i > 0) Spacer(Modifier.width(6.dp))
+            Box(
+                modifier = Modifier
+                    .background(
+                        if (i == cur) CardSel else CardBg,
+                        RoundedCornerShape(8.dp)
+                    )
+                    .clickable { UiScale.set(ctx, UiScale.steps[i]) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    label,
+                    color = if (i == cur) Color.White else Sub,
+                    fontSize = 12.sp,
+                    maxLines = 1
+                )
+            }
+        }
     }
 }

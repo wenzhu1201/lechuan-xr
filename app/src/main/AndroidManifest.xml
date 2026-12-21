@@ -51,7 +51,7 @@
             <!-- Default size of the WindowContainer
                  "[width]x[height]", uses dp as the unit unless specified otherwise
              -->
-            <meta-data android:name="pico.spatial.windowcontainer.defaultsize" android:value="1080x640" />
+            <meta-data android:name="pico.spatial.windowcontainer.defaultsize" android:value="1400x900" />
 
             <!-- Unit of default size for the WindowContainer
                  "dp" — uses density-independent pixels (default)
@@ -81,7 +81,7 @@
                 "1": WorldScale.Dynamic, dynamic scale, the window stays comfortably legible and interactive at any distance by scaling up as it moves away and scaling down as it moves closer, creating the illusion of a consistent size
                 "2": WorldScale.Fixed, fixed scale, the window maintains a consistent scale but appears smaller as it moves farther along the z-axis, mimicking how objects in the real world look smaller with distance
              -->
-            <meta-data android:name="pico.spatial.windowcontainer.worldscaletype" android:value="1" />
+            <meta-data android:name="pico.spatial.windowcontainer.worldscaletype" android:value="2" />
 
             <!-- Caption bar type of the WindowContainer
                 "0": CaptionBarType.Default, the caption bar is always visible (default)

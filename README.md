@@ -10,7 +10,7 @@ PICO 空间应用：把同一局域网里「头显 ↔ 电脑」之间的文件�
 - 语言：Kotlin + Jetpack Compose for Spatial
 - 配套电脑端：https://github.com/wenzhu1201/lezhuan-pc
 
-![首屏：电脑互传 / NAS 存储 / 网盘 WebDAV / FTP / SFTP 四个入口，两台电脑在线；改成 D:\Pico传输\展示图 后当场提示已记住](docs/screenshots/home.jpg)
+![首屏：电脑互传 / NAS 存储 / 网盘 WebDAV / FTP / SFTP 四个入口，两台电脑在线；右上角「界面大小」四档可调，字号跟着放大](docs/screenshots/home.jpg)
 
 ## 功能
 
@@ -27,7 +27,7 @@ PICO 空间应用：把同一局域网里「头显 ↔ 电脑」之间的文件�
 - 目标可以是某台电脑，也可以是任意一个网络存储（NAS / 网盘）
 - 每台电脑各自记住保存目录；离开局域网时自动排队，回到同一网络后补传（队列上限 500）
 
-![自动上传：每台电脑各自一行，存到自己的目录；也可以选「传到 NAS / 网盘」或「不自动上传」](docs/screenshots/auto-upload.jpg)
+![拍完即传：每台电脑各存各的目录（这台存到 D:\Pico传输\展示图），下面一行就是刚上传完的那张截图；也可以选「传到 NAS / 网盘」或「不自动上传」](docs/screenshots/auto-upload.jpg)
 
 **网络存储**
 
@@ -41,7 +41,7 @@ PICO 空间应用：把同一局域网里「头显 ↔ 电脑」之间的文件�
 - 直接浏览电脑的盘符与文件夹，点进去选一个目录即可改电脑端保存位置；选位置时可以当场在电脑上新建文件夹
 - 电脑端重启后仍生效（写在电脑端配置文件里）
 
-![空间面板](docs/screenshots/spatial-window.jpg)
+![保存位置与文件管理：点「更改」就能把头显收到的文件改存到电脑上任意文件夹；文件管理里能新建文件夹、重命名、移动](docs/screenshots/spatial-window.jpg)
 
 ## 工程结构
 
@@ -119,4 +119,4 @@ adb shell am start -n com.wenzhu.picotransferspatial/.platform.LaunchActivity
 
 | 电脑端 | 空间面板 |
 | --- | --- |
-| ![电脑端](docs/screenshots/pc-app.png) | ![空间面板](docs/screenshots/spatial-window.jpg) |
+| ![电脑端](docs/screenshots/pc-app.png) | ![文件管理](docs/screenshots/spatial-window.jpg) |
