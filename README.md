@@ -10,7 +10,7 @@ PICO 空间应用：把「头显 ↔ 电脑 / NAS」之间的文件互传做成�
 除了归档，它还是一块完整的互传面板：自动发现同网段电脑、全盘文件选择器带真实缩略图（APK / 3D 模型 / 文档 / 压缩包按类型分块）、直接从头显浏览电脑盘符改保存位置并当场建目录、头显本地文件管理。传输全走局域网，另支持 WebDAV（坚果云 / 群晖 / 极空间 / Alist）、SMB、FTP、SFTP 四类网络存储，每种可单独设目录。
 
 - 包名：`com.wenzhu.picotransferspatial`
-- 版本：5.6（versionCode 56）
+- 版本：5.7（versionCode 57）
 - 平台：Android Spatial（PICO Spatial SDK 6.3.4）
 - 语言：Kotlin + Jetpack Compose for Spatial
 - 配套电脑端：https://github.com/wenzhu1201/lezhuan-pc
@@ -129,6 +129,13 @@ adb shell am start -n com.wenzhu.picotransferspatial/.platform.LaunchActivity
 - 网络存储的账号密码在设备本地做混淆保存（XOR + Base64），不是强加密
 
 ## 更新记录
+
+### 5.7（versionCode 57）
+
+- **设备列表和自动上传目标改成两列横排**：电脑、以及「+ 添加 NAS / 网盘」「不自动上传」都改成一行两个，不再一列往下堆；盯着一个目标勾选不用再上下找
+- **顶部信息压成一行**：只留本机名和 `IP:端口`，不再把那一长串接收目录路径铺两行
+- **自动上传说明压缩**：从三行压到一行半
+- 结果：从顶部滑 4 次就能到「一键上传」卡片，上一版要 13 次
 
 ### 5.6（versionCode 56）
 

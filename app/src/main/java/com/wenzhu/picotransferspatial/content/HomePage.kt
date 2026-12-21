@@ -140,10 +140,10 @@ fun HomePage() {
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "${Hub.selfName} · ${Hub.selfIp}:${Hub.httpPort}　保存到 ${Hub.saveDir?.absolutePath ?: "-"}",
+            text = "${Hub.selfName} · ${Hub.selfIp}:${Hub.httpPort}",
             color = Sub,
             fontSize = 12.sp,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
 
@@ -198,7 +198,7 @@ fun HomePage() {
         }
 
         // 设备
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("设备（点一下选中）", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.width(10.dp))
@@ -212,9 +212,18 @@ fun HomePage() {
         if (peers.isEmpty()) {
             Hint("还没有发现设备。电脑端打开「Pico传输助手」后 5～10 秒内会自动出现；也可以在电脑上手动添加本机 IP。")
         } else {
-            for (p in peers) {
-                PeerRow(p, selected?.id == p.id) {
-                    Hub.selectedPeer.value = p
+            for (chunk in peers.chunked(2)) {
+                Row(Modifier.fillMaxWidth()) {
+                    for ((i, p) in chunk.withIndex()) {
+                        if (i > 0) Spacer(Modifier.width(8.dp))
+                        PeerRow(p, selected?.id == p.id, Modifier.weight(1f)) {
+                            Hub.selectedPeer.value = p
+                        }
+                    }
+                    if (chunk.size == 1) {
+                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -288,7 +297,7 @@ fun HomePage() {
         }
 
         // 自动上传：从局域网里发现的电脑中挑一台，截图 / 录屏保存后自动推过去
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
         Column(
             Modifier
                 .fillMaxWidth()
@@ -308,7 +317,7 @@ fun HomePage() {
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "勾一台电脑或一个网络存储（NAS / 网盘），在同一个局域网里，每次截图 / 录屏一保存就立刻传过去。不在网络里就不传，也不排队，之后用下面的「一键上传」补。都不勾就是不上传。",
+                text = "勾一个目标。在同一个局域网里，截图 / 录屏一保存就立刻传过去；不在网络里就不传、不排队，要补用下面的「一键上传」。",
                 color = Sub, fontSize = 12.sp
             )
             Spacer(Modifier.height(10.dp))
@@ -319,13 +328,23 @@ fun HomePage() {
                 )
                 Spacer(Modifier.height(8.dp))
             }
-            for (p in peers) {
-                val d = AutoSend.dirOf(p.name)
-                AutoTargetRow(
-                    name = p.name,
-                    detail = "${p.ip}:${p.port}　存到 " + (if (d.isEmpty()) "读取中…" else d),
-                    checked = autoOn && AutoSend.isTarget(p)
-                ) { AutoSend.setTarget(ctx, p) }
+            for (chunk in peers.chunked(2)) {
+                Row(Modifier.fillMaxWidth()) {
+                    for ((i, p) in chunk.withIndex()) {
+                        if (i > 0) Spacer(Modifier.width(8.dp))
+                        val d = AutoSend.dirOf(p.name)
+                        AutoTargetRow(
+                            name = p.name,
+                            detail = "${p.ip}:${p.port}　" + (if (d.isEmpty()) "读取中…" else d),
+                            checked = autoOn && AutoSend.isTarget(p),
+                            modifier = Modifier.weight(1f)
+                        ) { AutoSend.setTarget(ctx, p) }
+                    }
+                    if (chunk.size == 1) {
+                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
             }
             val storages = RemoteStore.items
             if (storages.isNotEmpty()) {
@@ -345,18 +364,22 @@ fun HomePage() {
                     ) { AutoSend.setStorage(ctx, s) }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Pill("+ 添加 NAS / 网盘", Accent) { RemoteStore.openForm(null) }
-                Spacer(Modifier.width(10.dp))
-                Text("SMB、WebDAV、FTP、SFTP", color = Sub, fontSize = 11.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth()) {
+                AutoTargetRow(
+                    name = "+ 添加 NAS / 网盘",
+                    detail = "SMB、WebDAV、FTP、SFTP",
+                    checked = false,
+                    modifier = Modifier.weight(1f)
+                ) { RemoteStore.openForm(null) }
+                Spacer(Modifier.width(8.dp))
+                AutoTargetRow(
+                    name = "不自动上传",
+                    detail = "只在头显里，需要时再手动发",
+                    checked = !autoOn || (autoTarget.isEmpty() && AutoSend.storage.value == null),
+                    modifier = Modifier.weight(1f)
+                ) { AutoSend.setTarget(ctx, null) }
             }
-            Spacer(Modifier.height(8.dp))
-            AutoTargetRow(
-                name = "不自动上传",
-                detail = "截图 / 录屏只留在头显里，需要时再手动发",
-                checked = !autoOn || (autoTarget.isEmpty() && AutoSend.storage.value == null)
-            ) { AutoSend.setTarget(ctx, null) }
             val curStorage = AutoSend.storage.value
             if (autoOn && curStorage != null) {
                 Spacer(Modifier.height(10.dp))
@@ -773,11 +796,12 @@ private fun AutoTargetRow(
     name: String,
     detail: String,
     checked: Boolean,
+    modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 3.dp)
             .background(if (checked) Color(0xFF2B3B55) else Color(0xFF1C1E25), RoundedCornerShape(10.dp))
@@ -1032,9 +1056,9 @@ private fun DirPickerScreen(onClose: () -> Unit) {
 }
 
 @Composable
-private fun PeerRow(p: Peer, selected: Boolean, onClick: () -> Unit) {
+private fun PeerRow(p: Peer, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .background(if (selected) CardSel else CardBg, RoundedCornerShape(12.dp))

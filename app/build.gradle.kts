@@ -12,8 +12,8 @@ android {
         applicationId = "com.wenzhu.picotransferspatial"
         minSdk = 35
         targetSdk = 35
-        versionCode = 56
-        versionName = "5.6"
+        versionCode = 57
+        versionName = "5.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters.add("arm64-v8a") }
