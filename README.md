@@ -8,7 +8,7 @@ PICO 空间应用：把同一局域网里「头显 ↔ 电脑」之间的文件�
 - 语言：Kotlin + Jetpack Compose for Spatial
 - 配套电脑端：https://github.com/wenzhu1201/lezhuan-pc
 
-![首屏](docs/screenshots/home.png)
+![首屏：头显里的乐传XR，两台电脑都在线，自动上传可选一台或都不传](docs/screenshots/home.jpg)
 
 ## 功能
 
