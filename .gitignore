@@ -1,0 +1,46 @@
+# ---------- Gradle / 构建产物 ----------
+.gradle/
+build/
+.kotlin/
+app/build/
+
+# ---------- 本地配置（含 SDK / 工具路径），不得提交 ----------
+local.properties
+
+# ---------- 安装包（由平台统一构建、签名） ----------
+dist/
+*.apk
+*.aab
+*.apks
+output.json
+
+# ---------- 设计稿与开发期截图（体积大；界面截图见 docs/screenshots） ----------
+assets/logo/
+shots/
+captures/
+
+# ---------- 协议本地联调脚本与临时产物 ----------
+test_*.py
+probe_sftp.py
+*.out
+*.log
+_sftp_hostkey
+
+# ---------- IDE / 系统 ----------
+.idea/
+*.iml
+misc.xml
+deploymentTargetDropDown.xml
+render.experimental.xml
+.externalNativeBuild/
+.cxx/
+.DS_Store
+
+# ---------- 密钥 / 凭据（绝不进仓库） ----------
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+google-services.json
+*.hprof

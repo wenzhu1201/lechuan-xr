@@ -1,0 +1,117 @@
+# 乐传XR
+
+PICO 空间应用：把同一局域网里「头显 ↔ 电脑」之间的文件互传做成一块可用的空间面板，并支持把截图 / 录屏自动归档到指定电脑或网络存储（NAS、WebDAV 网盘、FTP / SFTP）。
+
+- 包名：`com.wenzhu.picotransferspatial`
+- 版本：4.8（versionCode 48）
+- 平台：Android Spatial（PICO Spatial SDK 6.3.4）
+- 语言：Kotlin + Jetpack Compose for Spatial
+- 配套电脑端：https://github.com/wenzhu1201/lezhuan-pc
+
+![首屏](docs/screenshots/home.png)
+
+## 功能
+
+**局域网互传**
+
+- UDP 8898 广播自动发现电脑端，2 秒一次；点一行即选中目标
+- 全盘文件选择器：图片 / 录屏真实缩略图，APK、3D 模型（vrm / glb / gltf / fbx / obj / pmx）、文档、压缩包、音频按类型分块显示
+- 保留子目录结构（`X-Relpath`），支持整文件夹收发
+- HTTP 8899，被占用时自动退到 8890–8893，广播里带真实端口
+
+**自动上传**
+
+- 截图、录屏一落盘就自动推到已勾选的目标，不用再点
+- 目标可以是某台电脑，也可以是任意一个网络存储
+- 每台电脑各自记住保存目录；离开局域网时自动排队，回到同一网络后补传（队列上限 500）
+
+**网络存储**
+
+- WebDAV（坚果云、群晖、极空间、Alist）
+- SMB / CIFS（局域网 NAS，SMB1–SMB3.1.1）
+- FTP、SFTP
+- 每种都可单独设置「存到哪个目录」，配置与目录本地持久化
+
+**目录可从头显改**
+
+- 直接浏览电脑的盘符与文件夹，点进去选一个目录即可改电脑端保存位置
+- 电脑端重启后仍生效（写在电脑端配置文件里）
+
+![空间面板](docs/screenshots/spatial-window.png)
+
+## 工程结构
+
+```
+app/src/main/java/com/wenzhu/picotransferspatial/
+├── Main.kt                     入口：DefaultWindowContainer + 主题
+├── content/
+│   ├── HomePage.kt             首页：设备列表 / 自动上传 / NAS 卡片 / 各子页
+│   └── ManagerScreen.kt        传输管理
+├── net/
+│   ├── Hub.kt                  UDP 发现 + 手写 HTTP/1.1 + 推拉与端口回退
+│   ├── AutoSend.kt             自动上传：目录监听、队列、目标持久化
+│   ├── PcFolder.kt             与电脑端对话：读 / 改保存目录（/api/config、/api/ls）
+│   ├── Remote.kt               网络存储目标模型与本地存储
+│   ├── RemoteFs.kt             WebDAV / SMB / FTP / SFTP 四个实现
+│   ├── FileBrowser.kt          全盘浏览与缩略图
+│   ├── FileOps.kt              复制 / 移动 / 删除等本地操作
+│   └── LocalFiles.kt           MediaStore 扫描
+└── platform/
+    ├── SpatialApplication.kt   空间应用入口
+    └── LaunchActivity.kt       启动 Activity
+```
+
+## 构建
+
+要求 JDK 17 及以上，Android SDK 35。
+
+```bash
+# 本地调试
+./gradlew assembleDebug
+
+# 发布（产出 app/build/outputs/apk/release/app-release-unsigned.apk）
+./gradlew assembleRelease
+```
+
+Windows 用 `gradlew.bat`。release 未配置签名，构建产物为 unsigned，由发布平台统一签名。
+
+安装到设备：
+
+```bash
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell appops set com.wenzhu.picotransferspatial MANAGE_EXTERNAL_STORAGE allow
+adb shell am start -n com.wenzhu.picotransferspatial/.platform.LaunchActivity
+```
+
+## 权限
+
+| 权限 | 用途 |
+| --- | --- |
+| `INTERNET` / `ACCESS_WIFI_STATE` / `CHANGE_WIFI_MULTICAST_STATE` | 局域网发现与传输 |
+| `READ_MEDIA_IMAGES` / `READ_MEDIA_VIDEO` / `READ_MEDIA_AUDIO` | 读取截图、录屏、音频 |
+| `MANAGE_EXTERNAL_STORAGE` | 全盘浏览文件；首次使用需在系统设置里为本应用打开「所有文件访问」 |
+
+## 与电脑端的协议
+
+电脑端（同名桌面程序）跑同一套协议：
+
+| 用途 | 接口 |
+| --- | --- |
+| 发现 | UDP 8898，JSON `{"app":"picotransfer","id","name","port","kind"}` |
+| 收文件 | `PUT /upload?name=&rel=`，头 `X-Filename` / `X-Relpath` |
+| 状态 | `GET /api/state`、`GET /api/info`、`GET /api/ping` |
+| 读保存目录 | `GET /api/config` |
+| 改保存目录 | `POST /api/config?dir=<绝对路径>`（目录不存在会自动创建） |
+| 列电脑文件夹 | `GET /api/ls?path=<绝对路径>`（空参数返回盘符与常用文件夹） |
+
+## 已知限制
+
+- SFTP 未在真实 NAS 上做完整联调（WebDAV / SMB / FTP 已用真实服务端验证：列目录、建目录、上传 200 KB 文件全部通过）
+- 百度网盘、夸克、115 没有公开直连 API，需先在 NAS 或电脑上用 Alist 挂成 WebDAV，再在应用里填 WebDAV 地址
+- 网络存储的账号密码在设备本地做混淆保存（XOR + Base64），不是强加密
+
+## 截图
+
+| 电脑端 | 空间面板 |
+| --- | --- |
+| ![电脑端](docs/screenshots/pc-app.png) | ![空间面板](docs/screenshots/spatial-window.png) |
