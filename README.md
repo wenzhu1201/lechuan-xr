@@ -13,7 +13,7 @@ PICO 空间应用：把「头显 ↔ 电脑 / NAS」之间的文件互传做成�
 - 版本：5.7（versionCode 57）
 - 平台：Android Spatial（PICO Spatial SDK 6.3.4）
 - 语言：Kotlin + Jetpack Compose for Spatial
-- 配套电脑端：https://github.com/wenzhu1201/lezhuan-pc
+- 配套电脑端：https://github.com/wenzhu1201/lechuan-pc
 
 ![首屏：电脑互传 / NAS 存储 / 网盘 WebDAV / FTP / SFTP 四个入口，两台电脑在线；右上角「界面大小」四档可调（当前「特大」），字号跟着放大](docs/screenshots/home.jpg)
 
