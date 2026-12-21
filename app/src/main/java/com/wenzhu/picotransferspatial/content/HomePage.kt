@@ -91,6 +91,10 @@ fun HomePage() {
     val remoteDir = AutoSend.remoteDir.value
     val dateOn = AutoSend.dateFolders.value
     val sentN = AutoSend.sentCount.value
+    val bulkOn = AutoSend.bulkRunning.value
+    val bulkDoneN = AutoSend.bulkDone.value
+    val bulkTotalN = AutoSend.bulkTotal.value
+    val unsentN = AutoSend.unsentCount.value
     val prog = Hub.progress.value
     val msg = Hub.message.value
     val picking = Hub.picking.value
@@ -305,7 +309,7 @@ fun HomePage() {
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "勾一台电脑或一个网络存储（NAS / 网盘），之后每次截图 / 录屏一保存就自动传过去，不用再点。不在同一网络时先排队，回到局域网自动补传。都不勾就是不上传。",
+                text = "勾一台电脑或一个网络存储（NAS / 网盘），在同一个局域网里，每次截图 / 录屏一保存就立刻传过去。不在网络里就不传，也不排队，之后用下面的「相册一键上传」补。都不勾就是不上传。",
                 color = Sub, fontSize = 12.sp
             )
             Spacer(Modifier.height(10.dp))
@@ -455,6 +459,42 @@ fun HomePage() {
                     color = Color(0xFF7BE08A), fontSize = 11.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
+            }
+        }
+
+        // 相册一键上传：手动把没传过的截图 / 录屏 / 相机照片 / 相机录像都传上去
+        Spacer(Modifier.height(16.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(CardBg, RoundedCornerShape(14.dp))
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "相册一键上传", color = Color.White, fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = if (bulkOn) "上传中" else "手动",
+                    color = if (bulkOn) Color(0xFF7BE08A) else Sub, fontSize = 12.sp
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "把截图、录屏、相机照片和相机录像一次传上去。传过的自动跳过，只传没传过的；「按日期分文件夹」的开关对它同样有效。",
+                color = Sub, fontSize = 12.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Pill(
+                    if (bulkOn) "正在传 $bulkDoneN / $bulkTotalN"
+                    else if (unsentN > 0) "一键上传 · 还有 $unsentN 个没传"
+                    else "一键上传 · 都传过了",
+                    if (bulkOn) Color(0xFF3A3D46) else Accent
+                ) { AutoSend.uploadAll(ctx) }
+                Spacer(Modifier.width(10.dp))
+                Text("按拍摄时间从早到晚", color = Sub, fontSize = 11.sp)
             }
         }
 

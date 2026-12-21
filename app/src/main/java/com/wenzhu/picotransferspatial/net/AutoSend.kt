@@ -9,19 +9,16 @@ import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
- * 自动上传：头显里一截图 / 一录屏保存完成，就自动推到已选的目标
- * （局域网里的电脑，或者 NAS / WebDAV / FTP / SFTP 这类网络存储）。
+ * 自动上传：在同一个局域网里，截图 / 录屏一保存就立刻推到勾选的那台电脑或网络存储。
  *
- * 「哪些传过、哪些没传过」靠一份持久化台账 [sent]：文件路径 -> "大小|修改时间"。
- * 台账存在 SharedPreferences 里，重启、断电都还在，所以：
- *  - 传成功立刻记台账，不会重复传；
- *  - 离家期间拍的、没传成功的，台账里没有记录，就一直排队等，回到局域网立刻补传；
- *  - 同名文件被新内容覆盖（大小或时间变了）会自动重新传；
- *  - 首次升级（台账还没建）时，把 3 天前就已存在的文件记为已传，避免一开机把相册几千张
- *    全推一遍；3 天内的会重试一次，电脑端按「同名同大小」判重直接跳过，不会留副本。
+ * 两条明确的规矩（5.3 起）：
+ *  1. **只传「当场那一下」**。文件拍完 2 分钟内传不出去就放弃，不再排队等回到局域网补传。
+ *     所以离线期间拍的东西不会被自动传，也不会把很久以前的积压翻出来重推。
+ *  2. **传过的绝不重传**。每个文件按「大小|修改时间」记进持久化台账 [sent]，传成功就记账，
+ *     重启、断电都不丢；文件被新内容覆盖（大小/时间变了）才会重传。
  *
- * 落盘位置：电脑上存进它自己的保存目录；打开「按日期分文件夹」后再套一层以拍摄日期命名的
- * 子目录（2026-12-21）。网络存储（SMB / WebDAV / FTP / SFTP）走同一套规则。
+ * 想补传就手动点「一键上传」（[uploadAll]）：把相册里所有没记过账的截图、录屏、
+ * 相机照片和相机录像一起传上去，按拍摄时间排序，仍然遵守「按日期分文件夹」开关。
  */
 object AutoSend {
 
@@ -32,7 +29,7 @@ object AutoSend {
     val remoteDir = mutableStateOf("")
     /** 每台电脑各自的保存目录（按电脑名缓存，切换电脑时显示对应的那个） */
     val dirs = androidx.compose.runtime.mutableStateMapOf<String, String>()
-    /** 待上传队列长度（离开局域网拍的文件会排在这里） */
+    /** 待上传队列长度 */
     val queueSize = mutableStateOf(0)
     /** 当前选中的网络存储（null = 目标是电脑） */
     val storage = mutableStateOf<RemoteTarget?>(null)
@@ -41,19 +38,34 @@ object AutoSend {
     /** 已确认传过的文件数（只做显示） */
     val sentCount = mutableStateOf(0)
 
+    /** 一键上传：正在传 / 已传几个 / 一共几个 */
+    val bulkRunning = mutableStateOf(false)
+    val bulkDone = mutableStateOf(0)
+    val bulkTotal = mutableStateOf(0)
+    /** 相册里还没传过的文件数（按钮上显示） */
+    val unsentCount = mutableStateOf(0)
+
+    private class Item(val size: Long, val manual: Boolean, val deadline: Long)
+
     private const val PREF = "lezhuang_auto"
     private var app: Context? = null
     private var target: Peer? = null
     private var thread: Thread? = null
-    private val pending = HashMap<String, Long>()      // path -> 上轮大小（等写盘稳定）
-    private val queue = LinkedHashMap<String, Long>()  // 待上传（按发现顺序），落盘保存
-    private val sent = LinkedHashMap<String, String>() // path -> "size|mtime"，落盘保存（台账）
+    private val pending = HashMap<String, Long>()       // path -> 上轮大小（等写盘稳定）
+    private val queue = LinkedHashMap<String, Item>()   // 待上传（只在内存里，不落盘）
+    private val sent = LinkedHashMap<String, String>()  // path -> "size|mtime"，落盘（台账）
+    private val gaveUp = HashSet<String>()              // 本次运行放弃的（自动上传传不出去）
+    private val aged = HashSet<String>()                // 确认过「不是刚拍的」，不做自动上传
     private var ledgerInited = false
     private var ticks = 0
     private var nextTryAt = 0L
     private var peerSig = ""
     private const val MAX_QUEUE = 500
     private const val MAX_SENT = 20000
+    /** 只把「拍完 5 分钟内」的文件当新拍的，更早的一律不自动传 */
+    private const val FRESH_MS = 5 * 60 * 1000L
+    /** 自动上传最多等 2 分钟，传不出去就放弃 */
+    private const val AUTO_WAIT_MS = 2 * 60 * 1000L
 
     // 网络存储上传用的长连接（按 target id 缓存，失败就丢）
     private var uploader: RemoteFs? = null
@@ -94,11 +106,13 @@ object AutoSend {
                 remoteDir.value = s.dir
             }
         }
+        // 5.3 起队列不再跨启动保留：清掉老版本留下的待传积压，避免一开机就把历史文件翻出来重推
+        sp.edit().remove("queue").apply()
         loadDirs()
-        loadQueue()
         loadLedger()
         buildLedger()
         startLoop()
+        refreshUnsent()
         if (target != null) refreshRemoteDir()
     }
 
@@ -179,6 +193,71 @@ object AutoSend {
 
     /** 给界面显示用的「今天会是哪个文件夹」 */
     fun today(): String = synchronized(dayFmt) { dayFmt.format(Date()) }
+
+    /**
+     * 一键上传：把相册里所有「还没传过」的截图、录屏、相机照片和相机录像排进队列，
+     * 按拍摄时间从早到晚传。不受「只传当场那一下」限制，也不受 5 分钟新鲜度限制。
+     */
+    fun uploadAll(ctx: Context) {
+        if (bulkRunning.value) {
+            lastResult.value = "正在上传，等这批传完再来"
+            return
+        }
+        if (target == null && storage.value == null) {
+            lastResult.value = "先勾一台电脑或者一个网络存储，才知道传到哪"
+            return
+        }
+        thread(name = "bulk-scan") {
+            val list = ArrayList<File>()
+            var already = 0
+            for (d in WATCH_DIRS) {
+                val files = File(d).listFiles() ?: continue
+                for (f in files) {
+                    if (!f.isFile) continue
+                    if (f.extension.lowercase() !in WATCH_EXT) continue
+                    if (f.length() <= 0L) continue
+                    if (sent[f.absolutePath] == sigOf(f)) {   // 传过了
+                        already++
+                        continue
+                    }
+                    list.add(f)
+                }
+            }
+            list.sortBy { it.lastModified() }
+            gaveUp.clear()
+            bulkDone.value = 0
+            bulkTotal.value = list.size
+            if (list.isEmpty()) {
+                bulkRunning.value = false
+                lastResult.value = "相册里 ${already} 个文件都传过了，没有要补的"
+                unsentCount.value = 0
+                return@thread
+            }
+            for (f in list) queue[f.absolutePath] = Item(f.length(), true, Long.MAX_VALUE)
+            queueSize.value = queue.size
+            bulkRunning.value = true
+            lastResult.value = "开始上传 ${list.size} 个文件（传过的 $already 个跳过）"
+            android.util.Log.i("AutoSend", "bulk queued=${list.size} already=$already")
+        }
+    }
+
+    /** 重新数一遍相册里还有多少没传（给按钮显示用） */
+    fun refreshUnsent() {
+        thread(name = "unsent") {
+            var n = 0
+            for (d in WATCH_DIRS) {
+                val files = File(d).listFiles() ?: continue
+                for (f in files) {
+                    if (!f.isFile) continue
+                    if (f.extension.lowercase() !in WATCH_EXT) continue
+                    if (f.length() <= 0L) continue
+                    if (sent[f.absolutePath] == sigOf(f)) continue
+                    n++
+                }
+            }
+            unsentCount.value = n
+        }
+    }
 
     /** 网络存储被编辑 / 删除后，刷新内存里的那一份 */
     fun onStorageChanged() {
@@ -297,20 +376,36 @@ object AutoSend {
             peerSig = Hub.peers.joinToString("|") { it.name + it.ip }
             refreshAllDirs()
         }
-        if (!enabled.value) return
-        syncTarget(Hub.peers)
         val peer = target
         val st = storage.value
-        if (++ticks % 10 == 0) refreshAllDirs()
-        scanNew()
+        if (enabled.value) syncTarget(Hub.peers)
+        // 自动上传只保证「当场那一下」：过了 2 分钟还没发出去就放弃，不再等回到局域网补传
+        val now0 = System.currentTimeMillis()
+        for ((p, item) in queue.entries.toList()) {
+            if (!item.manual && now0 > item.deadline) {
+                queue.remove(p)
+                gaveUp.add(p)
+                lastResult.value = "「${File(p).name}」当时没传出去，已跳过（需要时用一键上传）"
+                android.util.Log.i("AutoSend", "auto give up $p")
+            }
+        }
+        queueSize.value = queue.size
+        if (enabled.value) scanNew()
         if (queue.isNotEmpty()) {
             if (st != null) flushQueueStorage(st)
             else if (peer != null) flushQueue(peer)
         }
-        if (++ticks % 40 == 0) {
+        if (bulkRunning.value && queue.none { it.value.manual }) {
+            bulkRunning.value = false
+            if (bulkDone.value > 0) lastResult.value = "一键上传完成：${bulkDone.value} 个"
+            refreshUnsent()
+            refreshRemoteDir()
+        }
+        if (++ticks % 20 == 0) refreshUnsent()
+        if (ticks % 40 == 0) {
             android.util.Log.i(
                 "AutoSend",
-                "tick target=${peer?.name}@${peer?.ip} storage=${st?.name} queue=${queue.size} sent=${sent.size} dateFolders=${dateFolders.value}"
+                "tick enabled=${enabled.value} target=${peer?.name} storage=${st?.name} queue=${queue.size} sent=${sent.size} unsent=${unsentCount.value}"
             )
         }
     }
@@ -318,8 +413,9 @@ object AutoSend {
     /** 文件的「大小|修改时间」签名，变了就说明是另一个文件 */
     private fun sigOf(f: File): String = "${f.length()}|${f.lastModified()}"
 
-    /** 扫目录，把「台账里没有」且「写盘已稳定」的新文件放进待传队列 */
+    /** 扫目录，把「刚拍完、台账里没有」的文件放进队列 */
     private fun scanNew() {
+        val now = System.currentTimeMillis()
         for (d in WATCH_DIRS) {
             val files = File(d).listFiles() ?: continue
             for (f in files) {
@@ -328,22 +424,28 @@ object AutoSend {
                 val path = f.absolutePath
                 val size = f.length()
                 if (size <= 0L) continue
-                if (sent[path] == sigOf(f)) continue      // 传真过了，而且没变
+                if (sent[path] == sigOf(f)) continue      // 传过了，而且没变
                 if (queue.containsKey(path)) continue     // 已经排在队里
+                if (gaveUp.contains(path)) continue       // 这次运行里已经放弃过
+                if (aged.contains(path)) continue         // 早就不是刚拍的，自动上传不管它
+                val age = now - f.lastModified()
+                if (age > FRESH_MS) {                     // 不是刚拍的：不自动传（台账不记，留着一键上传）
+                    aged.add(path)
+                    continue
+                }
                 val prev = pending[path]
                 if (prev == null || prev != size) {       // 可能还在写盘，下一轮再看
                     pending[path] = size
                     continue
                 }
                 pending.remove(path)
-                queue[path] = size
+                queue[path] = Item(size, false, now + AUTO_WAIT_MS)
                 if (queue.size > MAX_QUEUE) {
                     val oldest = queue.keys.first()
                     queue.remove(oldest)
                     lastResult.value = "排队文件太多，最早的一个被放弃"
                 }
-                saveQueue()
-                android.util.Log.i("AutoSend", "queued $path size=$size queue=${queue.size}")
+                android.util.Log.i("AutoSend", "queued $path size=$size")
             }
         }
         queueSize.value = queue.size
@@ -357,12 +459,12 @@ object AutoSend {
     private fun dirFor(st: RemoteTarget, f: File): String =
         if (dateFolders.value) st.dir.trimEnd('/') + "/" + dayOf(f) else st.dir
 
-    /** 把队列里的文件依次推给目标电脑；一旦失败就等下一轮（多半是不在同一网络） */
+    /** 把队列里的文件依次推给目标电脑；失败就等下一轮 */
     private fun flushQueue(peer: Peer) {
         val now = System.currentTimeMillis()
         if (now < nextTryAt) return
-        var sent = 0
-        for ((path, _) in queue.entries.toList()) {
+        var ok0 = 0
+        for ((path, item) in queue.entries.toList()) {
             val f = File(path)
             if (!f.isFile) {           // 已被删/移走
                 queue.remove(path)
@@ -372,20 +474,18 @@ object AutoSend {
             if (ok) {
                 queue.remove(path)
                 markSent(path, f)
-                sent++
+                if (item.manual) bulkDone.value = bulkDone.value + 1
+                ok0++
                 lastResult.value = "已上传 ${f.name} → ${peer.name}"
-                android.util.Log.i("AutoSend", "sent $path rel=${relFor(f)}")
+                android.util.Log.i("AutoSend", "sent $path rel=${relFor(f)} manual=${item.manual}")
             } else {
                 nextTryAt = now + 15_000
-                lastResult.value = "暂时传不过去（${peer.name} 可能不在同一网络），连上会自动补传"
+                lastResult.value = "传不过去（${peer.name} 可能不在同一网络）"
                 android.util.Log.i("AutoSend", "send failed $path err=$err")
                 break
             }
         }
-        if (sent > 0) {
-            saveQueue()
-            saveLedger()
-        }
+        if (ok0 > 0) saveLedger()
         queueSize.value = queue.size
     }
 
@@ -393,8 +493,8 @@ object AutoSend {
     private fun flushQueueStorage(st: RemoteTarget) {
         val now = System.currentTimeMillis()
         if (now < nextTryAt) return
-        var sent = 0
-        for ((path, _) in queue.entries.toList()) {
+        var ok0 = 0
+        for ((path, item) in queue.entries.toList()) {
             val f = File(path)
             if (!f.isFile) {
                 queue.remove(path)
@@ -403,7 +503,7 @@ object AutoSend {
             val fs = uploaderFor(st)
             if (fs == null) {
                 nextTryAt = now + 15_000
-                lastResult.value = "连不上「${st.name}」，连上会自动补传"
+                lastResult.value = "连不上「${st.name}」"
                 break
             }
             val dir = dirFor(st, f)
@@ -411,21 +511,19 @@ object AutoSend {
             if (ok) {
                 queue.remove(path)
                 markSent(path, f)
-                sent++
+                if (item.manual) bulkDone.value = bulkDone.value + 1
+                ok0++
                 lastResult.value = "已上传 ${f.name} → ${st.name}$dir"
                 android.util.Log.i("AutoSend", "sent-storage $path -> ${st.name}$dir")
             } else {
                 closeUploader()
                 nextTryAt = now + 15_000
-                lastResult.value = "传「${st.name}」失败：${err.take(60)}，会自动重试"
+                lastResult.value = "传「${st.name}」失败：${err.take(60)}"
                 android.util.Log.i("AutoSend", "send-storage failed $path err=$err")
                 break
             }
         }
-        if (sent > 0) {
-            saveQueue()
-            saveLedger()
-        }
+        if (ok0 > 0) saveLedger()
         queueSize.value = queue.size
     }
 
@@ -463,26 +561,6 @@ object AutoSend {
         }
         uploader = null
         uploaderId = ""
-    }
-
-    private fun saveQueue() {
-        val sp = app?.getSharedPreferences(PREF, Context.MODE_PRIVATE) ?: return
-        val txt = queue.entries.joinToString("\n") { "${it.value}\t${it.key}" }
-        sp.edit().putString("queue", txt).apply()
-    }
-
-    private fun loadQueue() {
-        val sp = app?.getSharedPreferences(PREF, Context.MODE_PRIVATE) ?: return
-        val txt = sp.getString("queue", "") ?: ""
-        queue.clear()
-        for (line in txt.split("\n")) {
-            if (line.isBlank()) continue
-            val i = line.indexOf('\t')
-            if (i <= 0) continue
-            val size = line.substring(0, i).toLongOrNull() ?: continue
-            queue[line.substring(i + 1)] = size
-        }
-        queueSize.value = queue.size
     }
 
     private fun saveLedger() {
@@ -528,22 +606,21 @@ object AutoSend {
         if (!ledgerInited) {
             val keepFrom = System.currentTimeMillis() - 3L * 24 * 3600 * 1000
             var marked = 0
-            for ((p, sig) in alive) {
-                if (queue.containsKey(p)) continue
+            for ((p, _) in alive) {
                 val mt = File(p).lastModified()
                 if (mt > 0 && mt < keepFrom) {
-                    sent[p] = sig
+                    // 只标「不做自动上传」，不写台账：这些是老文件，一键上传仍然能传
+                    aged.add(p)
                     marked++
                 }
             }
             ledgerInited = true
-            android.util.Log.i("AutoSend", "ledger migrated: marked=$marked alive=${alive.size}")
-            lastResult.value = "已记账 $marked 个历史文件，之后只传新的"
+            android.util.Log.i("AutoSend", "ledger migrated: aged=$marked alive=${alive.size}")
         }
         saveLedger()
         android.util.Log.i(
             "AutoSend",
-            "ledger ready: sent=${sent.size} alive=${alive.size} queue=${queue.size} dateFolders=${dateFolders.value}"
+            "ledger ready: sent=${sent.size} alive=${alive.size} dateFolders=${dateFolders.value}"
         )
     }
 }
