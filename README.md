@@ -51,8 +51,6 @@ PICO 空间应用：把同一局域网里「头显 ↔ 电脑」之间的文件�
 - 直接浏览电脑的盘符与文件夹，点进去选一个目录即可改电脑端保存位置；选位置时可以当场在电脑上新建文件夹
 - 电脑端重启后仍生效（写在电脑端配置文件里）
 
-![保存位置与文件管理：点「更改」就能把头显收到的文件改存到电脑上任意文件夹；文件管理里能新建文件夹、重命名、移动](docs/screenshots/spatial-window.jpg)
-
 ## 工程结构
 
 ```
@@ -181,6 +179,4 @@ adb shell am start -n com.wenzhu.picotransferspatial/.platform.LaunchActivity
 
 ## 截图
 
-| 电脑端 | 空间面板 |
-| --- | --- |
-| ![电脑端](docs/screenshots/pc-app.png) | ![文件管理](docs/screenshots/spatial-window.jpg) |
+![乐传PC 电脑端：两台电脑互相发现，拖文件即传，保存目录可在电脑上直接改](docs/screenshots/pc-app.png)
