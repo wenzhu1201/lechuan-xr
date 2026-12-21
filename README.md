@@ -8,7 +8,7 @@ PICO 空间应用：把同一局域网里「头显 ↔ 电脑」之间的文件�
 - 语言：Kotlin + Jetpack Compose for Spatial
 - 配套电脑端：https://github.com/wenzhu1201/lezhuan-pc
 
-![首屏：头显里的乐传XR，两台电脑都在线，自动上传可选一台或都不传](docs/screenshots/home.jpg)
+![首屏：电脑互传 / NAS 存储 / 网盘 WebDAV / FTP / SFTP 四个入口，两台电脑在线；改成 D:\Pico传输\展示图 后当场提示已记住](docs/screenshots/home.jpg)
 
 ## 功能
 
@@ -25,6 +25,8 @@ PICO 空间应用：把同一局域网里「头显 ↔ 电脑」之间的文件�
 - 目标可以是某台电脑，也可以是任意一个网络存储
 - 每台电脑各自记住保存目录；离开局域网时自动排队，回到同一网络后补传（队列上限 500）
 
+![自动上传：每台电脑各自一行，存到自己的目录；也可以选「传到 NAS / 网盘」或「不自动上传」](docs/screenshots/auto-upload.jpg)
+
 **网络存储**
 
 - WebDAV（坚果云、群晖、极空间、Alist）
@@ -37,7 +39,7 @@ PICO 空间应用：把同一局域网里「头显 ↔ 电脑」之间的文件�
 - 直接浏览电脑的盘符与文件夹，点进去选一个目录即可改电脑端保存位置；选位置时可以当场在电脑上新建文件夹
 - 电脑端重启后仍生效（写在电脑端配置文件里）
 
-![空间面板](docs/screenshots/spatial-window.png)
+![空间面板](docs/screenshots/spatial-window.jpg)
 
 ## 工程结构
 
@@ -115,4 +117,4 @@ adb shell am start -n com.wenzhu.picotransferspatial/.platform.LaunchActivity
 
 | 电脑端 | 空间面板 |
 | --- | --- |
-| ![电脑端](docs/screenshots/pc-app.png) | ![空间面板](docs/screenshots/spatial-window.png) |
+| ![电脑端](docs/screenshots/pc-app.png) | ![空间面板](docs/screenshots/spatial-window.jpg) |
