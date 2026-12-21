@@ -487,16 +487,21 @@ fun HomePage() {
                 color = Sub, fontSize = 12.sp
             )
             Spacer(Modifier.height(8.dp))
-            for (cat in listOf(
-                AutoSend.Cat.SHOT, AutoSend.Cat.REC,
-                AutoSend.Cat.CAM_PHOTO, AutoSend.Cat.CAM_VIDEO
-            )) {
-                CheckRow(
-                    name = cat.label,
-                    left = AutoSend.unsentByCat[cat.name] ?: 0,
-                    checked = AutoSend.isBulkOn(cat),
-                    enabled = !bulkRunningNow
-                ) { AutoSend.setBulkCat(ctx, cat, !AutoSend.isBulkOn(cat)) }
+            Row(Modifier.fillMaxWidth()) {
+                val cats = listOf(
+                    AutoSend.Cat.SHOT, AutoSend.Cat.REC,
+                    AutoSend.Cat.CAM_PHOTO, AutoSend.Cat.CAM_VIDEO
+                )
+                for ((i, cat) in cats.withIndex()) {
+                    if (i > 0) Spacer(Modifier.width(8.dp))
+                    CheckTile(
+                        name = cat.label,
+                        left = AutoSend.unsentByCat[cat.name] ?: 0,
+                        checked = AutoSend.isBulkOn(cat),
+                        enabled = !bulkRunningNow,
+                        modifier = Modifier.weight(1f)
+                    ) { AutoSend.setBulkCat(ctx, cat, !AutoSend.isBulkOn(cat)) }
+                }
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -805,46 +810,45 @@ private fun AutoTargetRow(
     }
 }
 
-/** 一键上传的一行：打勾表示这次要传这一类，后面写着还剩几个 */
+/** 一键上传的一格：横排四格之一，打勾表示这次要传这一类，下面写着还剩几个 */
 @Composable
-private fun CheckRow(
+private fun CheckTile(
     name: String,
     left: Int,
     checked: Boolean,
     enabled: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 3.dp)
+    Column(
+        modifier = modifier
             .background(if (checked) Color(0xFF2B3B55) else Color(0xFF1C1E25), RoundedCornerShape(10.dp))
             .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 10.dp, vertical = 10.dp)
     ) {
-        Box(
-            Modifier
-                .size(18.dp)
-                .background(if (checked) Accent else Color(0xFF3A3D46), RoundedCornerShape(9.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            if (checked) {
-                Box(Modifier.size(7.dp).background(Color.White, RoundedCornerShape(4.dp)))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(15.dp)
+                    .background(if (checked) Accent else Color(0xFF3A3D46), RoundedCornerShape(8.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (checked) {
+                    Box(Modifier.size(6.dp).background(Color.White, RoundedCornerShape(3.dp)))
+                }
             }
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
+            Spacer(Modifier.width(6.dp))
             Text(
-                text = name, color = Color.White, fontSize = 14.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = if (left > 0) "$left 个还没传" else "都传过了",
-                color = Sub, fontSize = 11.sp,
+                text = name, color = Color.White, fontSize = 13.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = if (left > 0) "$left 个没传" else "都传过了",
+            color = Sub, fontSize = 11.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
