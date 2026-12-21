@@ -21,7 +21,7 @@ object UiScale {
     val steps = floatArrayOf(1.00f, 1.30f, 1.70f, 2.10f)
     val labels = arrayOf("小", "标准", "大", "特大")
 
-    var value by mutableStateOf(1.30f)
+    var value by mutableStateOf(2.10f)
         private set
 
     private var app: Context? = null
@@ -29,9 +29,9 @@ object UiScale {
     fun init(ctx: Context) {
         if (app != null) return
         app = ctx.applicationContext
-        val saved = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getFloat(KEY, 1.30f)
+        val saved = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getFloat(KEY, 2.10f)
         // 老版本存的值可能不在现在的档位里，吸附到最近的档
-        value = steps.minByOrNull { abs(it - saved) } ?: 1.30f
+        value = steps.minByOrNull { abs(it - saved) } ?: 2.10f
     }
 
     fun set(ctx: Context, v: Float) {
