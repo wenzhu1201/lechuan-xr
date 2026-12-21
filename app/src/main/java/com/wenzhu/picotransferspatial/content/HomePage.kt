@@ -713,9 +713,12 @@ private fun DirPickerScreen(onClose: () -> Unit) {
     var loading by remember { mutableStateOf(true) }
     var tip by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
+    var creating by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf(TextFieldValue("")) }
+    var reload by remember { mutableStateOf(0) }
     val knownDir = AutoSend.dirOf(peer?.name ?: "")
 
-    LaunchedEffect(path) {
+    LaunchedEffect(path, reload) {
         loading = true
         tip = ""
         if (peer == null) {
@@ -785,6 +788,48 @@ private fun DirPickerScreen(onClose: () -> Unit) {
             Hint("读取中…")
             Spacer(Modifier.height(10.dp))
         }
+        if (creating) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    TextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Pill("建", Color(0xFF2E7D32)) {
+                    val n = newName.text.trim()
+                    val p = peer
+                    if (n.isEmpty() || p == null) return@Pill
+                    val base = if (path.isEmpty()) knownDir else path
+                    if (base.isEmpty()) {
+                        tip = "先点进一个盘符或文件夹，再在这里新建"
+                        return@Pill
+                    }
+                    kotlinx.coroutines.MainScope().launch {
+                        val (ok, info) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            PcFolder.mkdir(p, base, n)
+                        }
+                        creating = false
+                        newName = TextFieldValue("")
+                        if (ok) {
+                            tip = "已新建并进入：$info"
+                            path = info
+                            reload++
+                        } else {
+                            tip = info
+                        }
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Pill("取消", Color(0xFF3A3D46)) {
+                    creating = false
+                    newName = TextFieldValue("")
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
 
         Column(
             Modifier
@@ -823,6 +868,11 @@ private fun DirPickerScreen(onClose: () -> Unit) {
                         }
                     }
                 }
+            }
+            Spacer(Modifier.width(10.dp))
+            Pill("＋ 新建文件夹", Color(0xFF3A3D46)) {
+                creating = true
+                newName = TextFieldValue("")
             }
             Spacer(Modifier.width(10.dp))
             Text(

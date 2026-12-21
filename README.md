@@ -3,7 +3,7 @@
 PICO 空间应用：把同一局域网里「头显 ↔ 电脑」之间的文件互传做成一块可用的空间面板，并支持把截图 / 录屏自动归档到指定电脑或网络存储（NAS、WebDAV 网盘、FTP / SFTP）。
 
 - 包名：`com.wenzhu.picotransferspatial`
-- 版本：4.8（versionCode 48）
+- 版本：4.9（versionCode 49）
 - 平台：Android Spatial（PICO Spatial SDK 6.3.4）
 - 语言：Kotlin + Jetpack Compose for Spatial
 - 配套电脑端：https://github.com/wenzhu1201/lezhuan-pc
@@ -34,7 +34,7 @@ PICO 空间应用：把同一局域网里「头显 ↔ 电脑」之间的文件�
 
 **目录可从头显改**
 
-- 直接浏览电脑的盘符与文件夹，点进去选一个目录即可改电脑端保存位置
+- 直接浏览电脑的盘符与文件夹，点进去选一个目录即可改电脑端保存位置；选位置时可以当场在电脑上新建文件夹
 - 电脑端重启后仍生效（写在电脑端配置文件里）
 
 ![空间面板](docs/screenshots/spatial-window.png)
@@ -103,6 +103,7 @@ adb shell am start -n com.wenzhu.picotransferspatial/.platform.LaunchActivity
 | 读保存目录 | `GET /api/config` |
 | 改保存目录 | `POST /api/config?dir=<绝对路径>`（目录不存在会自动创建） |
 | 列电脑文件夹 | `GET /api/ls?path=<绝对路径>`（空参数返回盘符与常用文件夹） |
+| 新建文件夹 | `POST /api/mkdir?parent=<绝对路径>&name=<名字>`（重名自动加 `(1)(2)`） |
 
 ## 已知限制
 

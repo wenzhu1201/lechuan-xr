@@ -97,4 +97,22 @@ object PcFolder {
             false to "电脑返回看不懂"
         }
     }
+
+    /**
+     * 在电脑的 parent 目录里新建一个文件夹，返回 (成功, 新目录的完整路径 或 错误说明)。
+     * 旧版乐传没有 /api/mkdir，会走到「电脑没响应」这一支上。
+     */
+    fun mkdir(peer: Peer, parent: String, name: String): Pair<Boolean, String> {
+        val url = "${base(peer)}/api/mkdir?parent=" + URLEncoder.encode(parent, "UTF-8") +
+                "&name=" + URLEncoder.encode(name, "UTF-8")
+        val txt = call(url, post = true)
+            ?: return false to "电脑没响应。如果这台电脑上的乐传是旧版，它没有「新建文件夹」接口，换成本目录里的新版乐传PC.exe 就行"
+        return try {
+            val o = JSONObject(txt)
+            if (o.optBoolean("ok")) true to o.optString("path")
+            else false to o.optString("error", "建不了这个文件夹")
+        } catch (_: Exception) {
+            false to "电脑返回看不懂"
+        }
+    }
 }
