@@ -14,7 +14,7 @@ import kotlin.math.abs
  * 投屏/录屏里也更清楚；同时能塞下的内容变少。所以做成用户可选档位。
  */
 object UiScale {
-    private const val PREF = "lezhuan_ui_scale"
+    private const val PREF = Prefs.SCALE
     private const val KEY = "scale"
 
     /** 档位数值：小 / 标准 / 大 / 特大（数字越大，字占的真实像素越多，也就越清楚） */

@@ -58,7 +58,7 @@ object AutoSend {
 
     private class Item(val size: Long, val manual: Boolean, val deadline: Long)
 
-    private const val PREF = "lezhuang_auto"
+    private const val PREF = com.wenzhu.picotransferspatial.Prefs.AUTO
     private var app: Context? = null
     private var target: Peer? = null
     private var thread: Thread? = null

@@ -135,7 +135,7 @@ class WebDavFs(private val t: RemoteTarget) : RemoteFs {
         if (t.user.isNotEmpty()) {
             b.header("Authorization", Credentials.basic(t.user, t.pass, Charsets.UTF_8))
         }
-        b.header("User-Agent", "LezhuanXR")
+        b.header("User-Agent", "LechuanXR")
         return b.build()
     }
 

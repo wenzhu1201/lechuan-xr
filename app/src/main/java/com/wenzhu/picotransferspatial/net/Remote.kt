@@ -74,7 +74,7 @@ data class RemoteTarget(
 /** 网络存储列表 + 界面状态（增删改、正在编辑哪条、正在给哪条选目录） */
 object RemoteStore {
 
-    private const val PREF = "lezhuang_auto"
+    private const val PREF = com.wenzhu.picotransferspatial.Prefs.AUTO
     private const val KEY = "storages"
     private const val MASK = 0x6B
 
