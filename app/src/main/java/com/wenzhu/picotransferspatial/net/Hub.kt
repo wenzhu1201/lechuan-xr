@@ -822,9 +822,10 @@ object Hub {
     }
 
     /** 同步推一个本地路径（给自动上传用，调用方在自己的线程里等结果） */
-    fun sendPathBlocking(path: String, peer: Peer): Pair<Boolean, String> {
+    /** rel 非空时按「子目录/文件名」落到电脑保存目录下（如 "2026-12-21/xxx.jpg"） */
+    fun sendPathBlocking(path: String, peer: Peer, rel: String = ""): Pair<Boolean, String> {
         val f = File(path)
-        return pushFileBlocking(f, f.name, peer.ip, peer.port)
+        return pushFileBlocking(f, f.name, peer.ip, peer.port, rel)
     }
 
     /** 把本机任意路径的文件（文档/Apk/模型/录屏…）推给电脑 */
@@ -864,7 +865,13 @@ object Hub {
         }
     }
 
-    private fun pushFileBlocking(src: File, baseName: String, ip: String, port: Int): Pair<Boolean, String> {
+    private fun pushFileBlocking(
+        src: File,
+        baseName: String,
+        ip: String,
+        port: Int,
+        rel: String = ""
+    ): Pair<Boolean, String> {
         if (!src.isFile) return false to "不是文件"
         try {
             val sock = Socket()
@@ -876,6 +883,7 @@ object Hub {
             sb.append("PUT /upload?name=${urlEnc(baseName)} HTTP/1.1\r\n")
             sb.append("Host: $ip:$port\r\n")
             sb.append("X-Filename: ${urlEnc(baseName)}\r\n")
+            if (rel.isNotEmpty()) sb.append("X-Relpath: ${urlEnc(rel)}\r\n")
             sb.append("Content-Type: application/octet-stream\r\n")
             sb.append("Content-Length: $length\r\nConnection: close\r\n\r\n")
             os.write(sb.toString().toByteArray(Charsets.UTF_8))

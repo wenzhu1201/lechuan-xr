@@ -89,6 +89,8 @@ fun HomePage() {
     val autoTarget = AutoSend.targetName.value
     val autoResult = AutoSend.lastResult.value
     val remoteDir = AutoSend.remoteDir.value
+    val dateOn = AutoSend.dateFolders.value
+    val sentN = AutoSend.sentCount.value
     val prog = Hub.progress.value
     val msg = Hub.message.value
     val picking = Hub.picking.value
@@ -303,7 +305,7 @@ fun HomePage() {
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "勾一台电脑或一个网络存储（NAS / 网盘），之后每次截图 / 录屏一保存就自动传过去，不用再点。都不勾就是不上传。",
+                text = "勾一台电脑或一个网络存储（NAS / 网盘），之后每次截图 / 录屏一保存就自动传过去，不用再点。不在同一网络时先排队，回到局域网自动补传。都不勾就是不上传。",
                 color = Sub, fontSize = 12.sp
             )
             Spacer(Modifier.height(10.dp))
@@ -400,6 +402,37 @@ fun HomePage() {
                     Pill("更改", Accent) { Hub.dirPicking.value = true }
                 }
             }
+            if (autoOn) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(
+                            if (dateOn) Color(0xFF2B3B55) else Color(0xFF1C1E25),
+                            RoundedCornerShape(10.dp)
+                        )
+                        .clickable { AutoSend.setDateFolders(ctx, !dateOn) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("按日期分文件夹", color = Color.White, fontSize = 14.sp)
+                        Text(
+                            text = if (dateOn)
+                                "打开：每次上传放进 ${AutoSend.today()} 这种子文件夹，按拍摄日期分"
+                            else
+                                "关着：文件直接放在上面的目录里",
+                            color = Sub, fontSize = 11.sp,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Pill(
+                        if (dateOn) "开" else "关",
+                        if (dateOn) Accent else Color(0xFF3A3D46)
+                    ) { AutoSend.setDateFolders(ctx, !dateOn) }
+                }
+            }
             if (autoResult.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -414,6 +447,13 @@ fun HomePage() {
                     "有 $qs 个文件在排队，连上目标会自动补传",
                     color = Color(0xFFF0B45B), fontSize = 11.sp,
                     maxLines = 2, overflow = TextOverflow.Ellipsis
+                )
+            } else if (autoOn && sentN > 0) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "已记账 $sentN 个文件，传过的不再重复传",
+                    color = Color(0xFF7BE08A), fontSize = 11.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
         }
