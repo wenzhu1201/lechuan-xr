@@ -51,7 +51,7 @@
             <!-- Default size of the WindowContainer
                  "[width]x[height]", uses dp as the unit unless specified otherwise
              -->
-            <meta-data android:name="pico.spatial.windowcontainer.defaultsize" android:value="2000x1400" />
+            <meta-data android:name="pico.spatial.windowcontainer.defaultsize" android:value="2700x1800" />
 
             <!-- Unit of default size for the WindowContainer
                  "dp" — uses density-independent pixels (default)

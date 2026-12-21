@@ -11,16 +11,25 @@ import kotlin.concurrent.thread
 /**
  * 自动上传：在同一个局域网里，截图 / 录屏一保存就立刻推到勾选的那台电脑或网络存储。
  *
- * 两条明确的规矩（5.3 起）：
+ * 三条明确的规矩（5.3 起）：
  *  1. **只传「当场那一下」**。文件拍完 2 分钟内传不出去就放弃，不再排队等回到局域网补传。
  *     所以离线期间拍的东西不会被自动传，也不会把很久以前的积压翻出来重推。
  *  2. **传过的绝不重传**。每个文件按「大小|修改时间」记进持久化台账 [sent]，传成功就记账，
  *     重启、断电都不丢；文件被新内容覆盖（大小/时间变了）才会重传。
+ *  3. **按类型分**。截图 / 录屏 / 相机照片 / 相机录像各自独立，[uploadAll] 按类型单独触发。
+ *     打开「按日期分文件夹」时，落到目标上的结构是 `2026-12-21/截图/xxx.jpeg`。
  *
- * 想补传就手动点「一键上传」（[uploadAll]）：把相册里所有没记过账的截图、录屏、
- * 相机照片和相机录像一起传上去，按拍摄时间排序，仍然遵守「按日期分文件夹」开关。
+ * 想补传就手动点「一键上传」：把某一类里所有没记过账的文件一起传上去，按拍摄时间排序。
  */
 object AutoSend {
+
+    /** 四个来源。label 直接当子文件夹名用。 */
+    enum class Cat(val label: String) {
+        SHOT("截图"),
+        REC("录屏"),
+        CAM_PHOTO("相机照片"),
+        CAM_VIDEO("相机录像");
+    }
 
     val enabled = mutableStateOf(false)
     val targetName = mutableStateOf("")
@@ -38,12 +47,12 @@ object AutoSend {
     /** 已确认传过的文件数（只做显示） */
     val sentCount = mutableStateOf(0)
 
-    /** 一键上传：正在传 / 已传几个 / 一共几个 */
-    val bulkRunning = mutableStateOf(false)
+    /** 一键上传：正在传的那一类（null = 没在传） */
+    val bulkCat = mutableStateOf<Cat?>(null)
     val bulkDone = mutableStateOf(0)
     val bulkTotal = mutableStateOf(0)
-    /** 相册里还没传过的文件数（按钮上显示） */
-    val unsentCount = mutableStateOf(0)
+    /** 每一类里还没传过的文件数（按钮上显示） */
+    val unsentByCat = androidx.compose.runtime.mutableStateMapOf<String, Int>()
 
     private class Item(val size: Long, val manual: Boolean, val deadline: Long)
 
@@ -82,6 +91,20 @@ object AutoSend {
     )
 
     private val WATCH_EXT = setOf("png", "jpg", "jpeg", "webp", "mp4", "mov")
+    private val VIDEO_EXT = setOf("mp4", "mov")
+
+    /** 这个文件属于哪一类（按所在目录 + 扩展名判断） */
+    fun catOf(path: String): Cat {
+        val p = path.lowercase()
+        if (p.contains("/screenshots/")) return Cat.SHOT
+        if (p.contains("/screenrecord")) return Cat.REC
+        if (p.contains("/camera/")) {
+            val ext = path.substringAfterLast('.', "").lowercase()
+            return if (ext in VIDEO_EXT) Cat.CAM_VIDEO else Cat.CAM_PHOTO
+        }
+        val ext = path.substringAfterLast('.', "").lowercase()
+        return if (ext in VIDEO_EXT) Cat.REC else Cat.SHOT
+    }
 
     fun init(ctx: Context) {
         if (app != null) return
@@ -182,9 +205,9 @@ object AutoSend {
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
             .putBoolean("date_folders", on).apply()
         lastResult.value = if (on) {
-            "之后按拍摄日期分文件夹，比如 ${today()} /"
+            "之后按「日期/类型」分，比如 ${today()} / 截图 /"
         } else {
-            "之后直接放到保存目录里，不再分日期文件夹"
+            "之后直接放到保存目录里，不再分文件夹"
         }
     }
 
@@ -195,12 +218,12 @@ object AutoSend {
     fun today(): String = synchronized(dayFmt) { dayFmt.format(Date()) }
 
     /**
-     * 一键上传：把相册里所有「还没传过」的截图、录屏、相机照片和相机录像排进队列，
-     * 按拍摄时间从早到晚传。不受「只传当场那一下」限制，也不受 5 分钟新鲜度限制。
+     * 一键上传：把某一类里所有「还没传过」的文件排进队列，按拍摄时间从早到晚传。
+     * 不受「只传当场那一下」和 5 分钟新鲜度限制。
      */
-    fun uploadAll(ctx: Context) {
-        if (bulkRunning.value) {
-            lastResult.value = "正在上传，等这批传完再来"
+    fun uploadAll(ctx: Context, cat: Cat) {
+        if (bulkCat.value != null) {
+            lastResult.value = "正在传${bulkCat.value?.label}，等这批传完再来"
             return
         }
         if (target == null && storage.value == null) {
@@ -216,6 +239,7 @@ object AutoSend {
                     if (!f.isFile) continue
                     if (f.extension.lowercase() !in WATCH_EXT) continue
                     if (f.length() <= 0L) continue
+                    if (catOf(f.absolutePath) != cat) continue
                     if (sent[f.absolutePath] == sigOf(f)) {   // 传过了
                         already++
                         continue
@@ -228,23 +252,24 @@ object AutoSend {
             bulkDone.value = 0
             bulkTotal.value = list.size
             if (list.isEmpty()) {
-                bulkRunning.value = false
-                lastResult.value = "相册里 ${already} 个文件都传过了，没有要补的"
-                unsentCount.value = 0
+                bulkCat.value = null
+                lastResult.value = "${cat.label}：$already 个都传过了，没有要补的"
+                unsentByCat[cat.name] = 0
                 return@thread
             }
             for (f in list) queue[f.absolutePath] = Item(f.length(), true, Long.MAX_VALUE)
             queueSize.value = queue.size
-            bulkRunning.value = true
-            lastResult.value = "开始上传 ${list.size} 个文件（传过的 $already 个跳过）"
-            android.util.Log.i("AutoSend", "bulk queued=${list.size} already=$already")
+            bulkCat.value = cat
+            lastResult.value = "开始传${cat.label} ${list.size} 个（传过的 $already 个跳过）"
+            android.util.Log.i("AutoSend", "bulk cat=${cat.name} queued=${list.size} already=$already")
         }
     }
 
-    /** 重新数一遍相册里还有多少没传（给按钮显示用） */
+    /** 重新数一遍每一类还有多少没传（给按钮显示用） */
     fun refreshUnsent() {
         thread(name = "unsent") {
-            var n = 0
+            val n = HashMap<String, Int>()
+            for (c in Cat.values()) n[c.name] = 0
             for (d in WATCH_DIRS) {
                 val files = File(d).listFiles() ?: continue
                 for (f in files) {
@@ -252,10 +277,11 @@ object AutoSend {
                     if (f.extension.lowercase() !in WATCH_EXT) continue
                     if (f.length() <= 0L) continue
                     if (sent[f.absolutePath] == sigOf(f)) continue
-                    n++
+                    val k = catOf(f.absolutePath).name
+                    n[k] = (n[k] ?: 0) + 1
                 }
             }
-            unsentCount.value = n
+            for ((k, v) in n) unsentByCat[k] = v
         }
     }
 
@@ -395,9 +421,10 @@ object AutoSend {
             if (st != null) flushQueueStorage(st)
             else if (peer != null) flushQueue(peer)
         }
-        if (bulkRunning.value && queue.none { it.value.manual }) {
-            bulkRunning.value = false
-            if (bulkDone.value > 0) lastResult.value = "一键上传完成：${bulkDone.value} 个"
+        if (bulkCat.value != null && queue.none { it.value.manual }) {
+            val cat = bulkCat.value
+            bulkCat.value = null
+            if (bulkDone.value > 0) lastResult.value = "${cat?.label} 上传完成：${bulkDone.value} 个"
             refreshUnsent()
             refreshRemoteDir()
         }
@@ -405,7 +432,7 @@ object AutoSend {
         if (ticks % 40 == 0) {
             android.util.Log.i(
                 "AutoSend",
-                "tick enabled=${enabled.value} target=${peer?.name} storage=${st?.name} queue=${queue.size} sent=${sent.size} unsent=${unsentCount.value}"
+                "tick enabled=${enabled.value} target=${peer?.name} queue=${queue.size} sent=${sent.size} unsent=${unsentByCat}"
             )
         }
     }
@@ -451,13 +478,17 @@ object AutoSend {
         queueSize.value = queue.size
     }
 
-    /** 目标电脑上这个文件该放的相对路径（打开日期分夹时才带子目录） */
+    /** 目标电脑上这个文件该放的相对路径（日期 + 类型两级，只在打开日期分夹时带） */
     private fun relFor(f: File): String =
-        if (dateFolders.value) "${dayOf(f)}/${f.name}" else ""
+        if (dateFolders.value) "${dayOf(f)}/${catOf(f.absolutePath).label}/${f.name}" else ""
 
     /** 网络存储上这个文件该放进的目录 */
     private fun dirFor(st: RemoteTarget, f: File): String =
-        if (dateFolders.value) st.dir.trimEnd('/') + "/" + dayOf(f) else st.dir
+        if (dateFolders.value) {
+            st.dir.trimEnd('/') + "/" + dayOf(f) + "/" + catOf(f.absolutePath).label
+        } else {
+            st.dir
+        }
 
     /** 把队列里的文件依次推给目标电脑；失败就等下一轮 */
     private fun flushQueue(peer: Peer) {
@@ -589,7 +620,7 @@ object AutoSend {
 
     /**
      * 把台账和磁盘对齐：删掉已经不存在的文件；首次启用台账（老版本升级）时，
-     * 把 3 天前就存在的文件记为已传，避免第一次开机把历史几千张全推一遍。
+     * 把 3 天前就存在的文件标成「不做自动上传」（但不写台账，一键上传仍然能传）。
      */
     private fun buildLedger() {
         val alive = HashMap<String, String>()
@@ -609,7 +640,6 @@ object AutoSend {
             for ((p, _) in alive) {
                 val mt = File(p).lastModified()
                 if (mt > 0 && mt < keepFrom) {
-                    // 只标「不做自动上传」，不写台账：这些是老文件，一键上传仍然能传
                     aged.add(p)
                     marked++
                 }

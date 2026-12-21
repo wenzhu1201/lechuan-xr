@@ -91,10 +91,9 @@ fun HomePage() {
     val remoteDir = AutoSend.remoteDir.value
     val dateOn = AutoSend.dateFolders.value
     val sentN = AutoSend.sentCount.value
-    val bulkOn = AutoSend.bulkRunning.value
+    val bulkCatNow = AutoSend.bulkCat.value
     val bulkDoneN = AutoSend.bulkDone.value
     val bulkTotalN = AutoSend.bulkTotal.value
-    val unsentN = AutoSend.unsentCount.value
     val prog = Hub.progress.value
     val msg = Hub.message.value
     val picking = Hub.picking.value
@@ -309,7 +308,7 @@ fun HomePage() {
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "勾一台电脑或一个网络存储（NAS / 网盘），在同一个局域网里，每次截图 / 录屏一保存就立刻传过去。不在网络里就不传，也不排队，之后用下面的「相册一键上传」补。都不勾就是不上传。",
+                text = "勾一台电脑或一个网络存储（NAS / 网盘），在同一个局域网里，每次截图 / 录屏一保存就立刻传过去。不在网络里就不传，也不排队，之后用下面的「一键上传」补。都不勾就是不上传。",
                 color = Sub, fontSize = 12.sp
             )
             Spacer(Modifier.height(10.dp))
@@ -423,7 +422,7 @@ fun HomePage() {
                         Text("按日期分文件夹", color = Color.White, fontSize = 14.sp)
                         Text(
                             text = if (dateOn)
-                                "打开：每次上传放进 ${AutoSend.today()} 这种子文件夹，按拍摄日期分"
+                                "打开：按「${AutoSend.today()} / 截图」这种「日期 + 类型」分"
                             else
                                 "关着：文件直接放在上面的目录里",
                             color = Sub, fontSize = 11.sp,
@@ -462,7 +461,7 @@ fun HomePage() {
             }
         }
 
-        // 相册一键上传：手动把没传过的截图 / 录屏 / 相机照片 / 相机录像都传上去
+        // 一键上传：截图 / 录屏 / 相机照片 / 相机录像四类各一个按钮，互不影响
         Spacer(Modifier.height(16.dp))
         Column(
             Modifier
@@ -472,29 +471,34 @@ fun HomePage() {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "相册一键上传", color = Color.White, fontSize = 15.sp,
+                    "一键上传", color = Color.White, fontSize = 15.sp,
                     fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)
                 )
-                Text(
-                    text = if (bulkOn) "上传中" else "手动",
-                    color = if (bulkOn) Color(0xFF7BE08A) else Sub, fontSize = 12.sp
-                )
+                if (bulkCatNow != null) {
+                    Text(
+                        "正在传 $bulkDoneN / $bulkTotalN",
+                        color = Color(0xFF7BE08A), fontSize = 12.sp
+                    )
+                }
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "把截图、录屏、相机照片和相机录像一次传上去。传过的自动跳过，只传没传过的；「按日期分文件夹」的开关对它同样有效。",
+                text = "截图、录屏、相机照片、相机录像各传各的，传过的自动跳过。打开「按日期分文件夹」时，会落进 2026-12-21 / 截图 这种两层目录。",
                 color = Sub, fontSize = 12.sp
             )
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Pill(
-                    if (bulkOn) "正在传 $bulkDoneN / $bulkTotalN"
-                    else if (unsentN > 0) "一键上传 · 还有 $unsentN 个没传"
-                    else "一键上传 · 都传过了",
-                    if (bulkOn) Color(0xFF3A3D46) else Accent
-                ) { AutoSend.uploadAll(ctx) }
-                Spacer(Modifier.width(10.dp))
-                Text("按拍摄时间从早到晚", color = Sub, fontSize = 11.sp)
+            Spacer(Modifier.height(8.dp))
+            for (cat in listOf(
+                AutoSend.Cat.SHOT, AutoSend.Cat.REC,
+                AutoSend.Cat.CAM_PHOTO, AutoSend.Cat.CAM_VIDEO
+            )) {
+                UploadRow(
+                    name = cat.label,
+                    left = AutoSend.unsentByCat[cat.name] ?: 0,
+                    running = bulkCatNow == cat,
+                    done = bulkDoneN,
+                    total = bulkTotalN,
+                    enabled = bulkCatNow == null || bulkCatNow == cat
+                ) { AutoSend.uploadAll(ctx, cat) }
             }
         }
 
@@ -787,6 +791,50 @@ private fun AutoTargetRow(
             Spacer(Modifier.width(8.dp))
             trailing()
         }
+    }
+}
+
+/** 一键上传的其中一行：左边是类型名和还剩多少，右边是一个「一键上传」按钮 */
+@Composable
+private fun UploadRow(
+    name: String,
+    left: Int,
+    running: Boolean,
+    done: Int,
+    total: Int,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp)
+            .background(if (running) Color(0xFF2B3B55) else Color(0xFF1C1E25), RoundedCornerShape(10.dp))
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = name, color = Color.White, fontSize = 14.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = when {
+                    running -> "正在传 $done / $total"
+                    left > 0 -> "$left 个还没传"
+                    else -> "都传过了"
+                },
+                color = if (running) Color(0xFF7BE08A) else Sub,
+                fontSize = 11.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Pill(
+            if (running) "传着…" else "一键上传",
+            if (running) Color(0xFF3A3D46) else Accent
+        ) { if (enabled) onClick() }
     }
 }
 
