@@ -450,9 +450,10 @@ object AutoSend {
             refreshUnsent()
             refreshRemoteDir()
         }
-        // 5.10：每 6 秒重算一次「各类还没传几个」，原来是 60 秒，太慢——
-        // 用户刚拍完/刚拷进来的照片，首页数字半天不变，很容易误判成「不认识这个格式」
-        if (++ticks % 2 == 0) refreshUnsent()
+        // 每 20 个 tick（约 60 秒）重算一次「各类还没传几个」。
+        // 应用启动 init 里已经刷过一次、一键上传完成时也会刷，所以打开界面看到的就是准的，
+        // 不需要为了「数字快一点」把轮询调密（那是白扫目录）
+        if (++ticks % 20 == 0) refreshUnsent()
         if (ticks % 40 == 0) {
             android.util.Log.i(
                 "AutoSend",
