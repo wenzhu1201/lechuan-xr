@@ -1,8 +1,12 @@
 package com.wenzhu.picotransferspatial.net
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import androidx.compose.runtime.mutableStateOf
 import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -92,7 +96,8 @@ object AutoSend {
         "/storage/emulated/0/DCIM/Camera"
     )
 
-    private val WATCH_EXT = setOf("png", "jpg", "jpeg", "webp", "mp4", "mov")
+    // heic/heif：空间相机（3DImage_*.heic）拍的照片，不加进来会被直接跳过
+    private val WATCH_EXT = setOf("png", "jpg", "jpeg", "webp", "heic", "heif", "mp4", "mov")
     private val VIDEO_EXT = setOf("mp4", "mov")
 
     /** 这个文件属于哪一类（按所在目录 + 扩展名判断） */
@@ -445,7 +450,9 @@ object AutoSend {
             refreshUnsent()
             refreshRemoteDir()
         }
-        if (++ticks % 20 == 0) refreshUnsent()
+        // 5.10：每 6 秒重算一次「各类还没传几个」，原来是 60 秒，太慢——
+        // 用户刚拍完/刚拷进来的照片，首页数字半天不变，很容易误判成「不认识这个格式」
+        if (++ticks % 2 == 0) refreshUnsent()
         if (ticks % 40 == 0) {
             android.util.Log.i(
                 "AutoSend",
@@ -496,8 +503,64 @@ object AutoSend {
     }
 
     /** 目标电脑上这个文件该放的相对路径（日期 + 类型两级，只在打开日期分夹时带） */
-    private fun relFor(f: File): String =
-        if (dateFolders.value) "${dayOf(f)}/${catOf(f.absolutePath).label}/${f.name}" else ""
+    private fun relFor(f: File, nameOverride: String? = null): String =
+        if (dateFolders.value) "${dayOf(f)}/${catOf(f.absolutePath).label}/${nameOverride ?: f.name}" else ""
+
+    /**
+     * 5.8：空间相机拍出来的是 PICO 私有 HEIC（带 essential 私有属性），
+     * 电脑端标准解码器一律打不开，所以上传前现在头显里转成 jpg。
+     * 返回 null 表示「不需要转」或「转不了」，调用方按原文件兜底上传。
+     */
+    private fun heicToJpg(f: File): File? {
+        val ext = f.extension.lowercase()
+        if (ext != "heic" && ext != "heif") return null
+        val ctx = app ?: return null
+        val dir = File(ctx.cacheDir, "heic2jpg")
+        if (!dir.isDirectory) dir.mkdirs()
+        val out = File(dir, f.name.substringBeforeLast('.') + ".jpg")
+        if (out.isFile && out.length() > 0L) return out
+        return try {
+            val bmp = decodeHeic(f) ?: return null
+            // 空间照片可能是左右眼并排的双目图，取左半边当单张，别整张送给电脑/建模
+            val single =
+                if (bmp.height > 0 && bmp.width.toFloat() / bmp.height.toFloat() > 1.8f)
+                    Bitmap.createBitmap(bmp, 0, 0, bmp.width / 2, bmp.height)
+                else bmp
+            FileOutputStream(out).use { fos ->
+                single.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+            }
+            android.util.Log.i(
+                "AutoSend",
+                "heic2jpg ok ${f.name} ${bmp.width}x${bmp.height} -> ${single.width}x${single.height} ${out.length() / 1024}KB"
+            )
+            if (single !== bmp) single.recycle()
+            bmp.recycle()
+            out
+        } catch (e: Throwable) {
+            android.util.Log.w("AutoSend", "heic2jpg fail ${f.name}: ${e.javaClass.simpleName} ${e.message}")
+            null
+        }
+    }
+
+    private fun decodeHeic(f: File): Bitmap? {
+        // 系统级 HEIF 解码优先走 ImageDecoder（API 28+）
+        try {
+            val src = ImageDecoder.createSource(f)
+            return ImageDecoder.decodeBitmap(src) { decoder, _, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.isMutableRequired = false
+            }
+        } catch (e: Throwable) {
+            android.util.Log.w("AutoSend", "ImageDecoder fail: ${e.javaClass.simpleName} ${e.message}")
+        }
+        // 退回 BitmapFactory 再试一次
+        try {
+            return BitmapFactory.decodeFile(f.absolutePath)
+        } catch (e: Throwable) {
+            android.util.Log.w("AutoSend", "BitmapFactory fail: ${e.javaClass.simpleName} ${e.message}")
+        }
+        return null
+    }
 
     /** 网络存储上这个文件该放进的目录 */
     private fun dirFor(st: RemoteTarget, f: File): String =
@@ -518,7 +581,28 @@ object AutoSend {
                 queue.remove(path)
                 continue
             }
-            val (ok, err) = Hub.sendPathBlocking(path, peer, relFor(f))
+            // 5.9：空间相机 HEIC 传两份 —— 原图（私有深度数据完整保留，空间信息不丢）
+            //       在前，头显内转出的 jpg 预览在后（电脑端没有能解开原图的解码器）
+            val jpg = heicToJpg(f)
+            var ok: Boolean
+            var err: String
+            if (jpg != null) {
+                val (okRaw, errRaw) = Hub.sendPathBlocking(path, peer, relFor(f))
+                if (okRaw) {
+                    android.util.Log.i("AutoSend", "原图已送达，接着传预览 ${jpg.name}")
+                    val (okPv, errPv) = Hub.sendPathBlocking(jpg.absolutePath, peer, relFor(f, jpg.name))
+                    ok = okPv
+                    err = errPv
+                    if (okPv) android.util.Log.i("AutoSend", "sent-preview ${jpg.name} rel=${relFor(f, jpg.name)}")
+                } else {
+                    ok = false
+                    err = errRaw
+                }
+            } else {
+                val (okRaw, errRaw) = Hub.sendPathBlocking(path, peer, relFor(f))
+                ok = okRaw
+                err = errRaw
+            }
             if (ok) {
                 queue.remove(path)
                 markSent(path, f)
@@ -554,8 +638,26 @@ object AutoSend {
                 lastResult.value = "连不上「${st.name}」"
                 break
             }
-            val dir = dirFor(st, f)
-            val (ok, err) = fs.upload(f, dir)
+            val dir = dirFor(st, f)                    // 目录按原始文件的日期/类型算
+            val jpg = heicToJpg(f)                     // 空间相机 HEIC → jpg 预览
+            var ok: Boolean
+            var err: String
+            if (jpg != null) {
+                val (okRaw, errRaw) = fs.upload(f, dir)          // 原图先传，保空间数据
+                if (okRaw) {
+                    val (okPv, errPv) = fs.upload(jpg, dir)      // 再传 jpg 预览
+                    ok = okPv
+                    err = errPv
+                    if (okPv) android.util.Log.i("AutoSend", "sent-storage-preview ${jpg.name} -> ${st.name}$dir")
+                } else {
+                    ok = false
+                    err = errRaw
+                }
+            } else {
+                val (okRaw, errRaw) = fs.upload(f, dir)
+                ok = okRaw
+                err = errRaw
+            }
             if (ok) {
                 queue.remove(path)
                 markSent(path, f)

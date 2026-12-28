@@ -823,9 +823,14 @@ object Hub {
 
     /** 同步推一个本地路径（给自动上传用，调用方在自己的线程里等结果） */
     /** rel 非空时按「子目录/文件名」落到电脑保存目录下（如 "2026-12-21/xxx.jpg"） */
-    fun sendPathBlocking(path: String, peer: Peer, rel: String = ""): Pair<Boolean, String> {
+    fun sendPathBlocking(
+        path: String,
+        peer: Peer,
+        rel: String = "",
+        nameOverride: String? = null
+    ): Pair<Boolean, String> {
         val f = File(path)
-        return pushFileBlocking(f, f.name, peer.ip, peer.port, rel)
+        return pushFileBlocking(f, nameOverride ?: f.name, peer.ip, peer.port, rel)
     }
 
     /** 把本机任意路径的文件（文档/Apk/模型/录屏…）推给电脑 */

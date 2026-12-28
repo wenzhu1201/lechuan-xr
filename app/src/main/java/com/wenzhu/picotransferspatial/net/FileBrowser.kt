@@ -154,7 +154,7 @@ object FileBrowser {
         return true
     }
 
-    private val IMG_EXTS = setOf("png", "jpg", "jpeg", "webp", "bmp")
+    private val IMG_EXTS = setOf("png", "jpg", "jpeg", "webp", "bmp", "heic", "heif")
     private val VIDEO_EXTS = setOf("mp4", "mov", "mkv", "avi", "webm")
 
     /** 录屏/视频的缩略图（取第一帧小图） */
